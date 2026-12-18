@@ -1,0 +1,128 @@
+name: Build
+
+# Every push to main builds both apps. If core/version.py has a version that has no release yet, the two files are
+# published as a new release (tag vX.Y.Z). To release again, bump the version and add a line to CHANGELOG.md.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # optional: your own signing key for the APK, see README
+  LYRIX_KEYSTORE_B64: ${{ secrets.LYRIX_KEYSTORE_B64 }}
+  LYRIX_KEYSTORE_PASSWORD: ${{ secrets.LYRIX_KEYSTORE_PASSWORD }}
+  LYRIX_KEY_ALIAS: ${{ secrets.LYRIX_KEY_ALIAS }}
+  LYRIX_KEY_PASSWORD: ${{ secrets.LYRIX_KEY_PASSWORD }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # chaquopy runs pip on this machine, so it needs the same Python version as the app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: android-actions/setup-android@v3
+
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Signing key
+        run: |
+          if [ -n "$LYRIX_KEYSTORE_B64" ]; then
+            echo "$LYRIX_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lyrix.keystore"
+            echo "LYRIX_KEYSTORE=$RUNNER_TEMP/lyrix.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing secrets set, the APK is signed with a throwaway key. A later build can't be installed over it."
+          fi
+
+      - name: Build
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Keep the reports if it failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: android/app/build/reports
+          if-no-files-found: ignore
+
+      - run: cp android/app/build/outputs/apk/release/app-release.apk Lyrix.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lyrix-android
+          path: Lyrix.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # winsdk has no wheel for anything newer than 3.12
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: python -m pip install -r windows/requirements.txt pyinstaller
+
+      - name: Build
+        working-directory: windows
+        run: pyinstaller --noconfirm --clean Lyrix.spec
+
+      - name: Smoke test
+        working-directory: windows
+        run: dist\Lyrix.exe --version
+
+      - run: copy windows\dist\Lyrix.exe Lyrix.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lyrix-windows
+          path: Lyrix.exe
+
+  release:
+    needs: [android, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' core/version.py)
+          tag="v$version"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "Release $tag already exists, nothing to publish. Bump core/version.py for a new one."
+            exit 0
+          fi
+          mv dist/Lyrix.apk "dist/Lyrix-$version-android.apk"
+          mv dist/Lyrix.exe "dist/Lyrix-$version-windows.exe"
+          # release notes: the changelog section of this version
+          awk -v v="$version" '$0 == "## " v {on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Lyrix $version" > notes.md
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Lyrix $version" --notes-file notes.md dist/*
