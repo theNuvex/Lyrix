@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Behind the icon on Android 8+. The black note needs a light background; change it if you like. -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- What the window shows before the page has loaded: the same colour the page starts with. -->
+    <color name="lyrix_bg">#0C0C12</color>
+</resources>

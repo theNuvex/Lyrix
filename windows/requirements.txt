@@ -1,0 +1,7 @@
+fastapi
+starlette>=0.39
+uvicorn
+websockets
+httpx[socks]
+winsdk
+yt-dlp

@@ -1,0 +1,10 @@
+Fonts bundled with Lyrix. They are free fonts under the SIL Open Font License 1.1 (https://openfontlicense.org),
+which allows using, bundling and redistributing them. Copyright stays with each font's authors.
+
+  Inter (Rasmus Andersson), Allo (Josh Puckett, https://allo.joshpuckett.me),
+  Manrope, DM Sans, Plus Jakarta Sans, Outfit, Sora, Space Grotesk, Figtree, Lexend,
+  Bricolage Grotesque, Nunito, Playfair Display, Fraunces, Instrument Serif,
+  DM Serif Display, JetBrains Mono, Caveat,
+  Vazirmatn, Noto Sans Arabic, Noto Naskh Arabic, Cairo, Lalezar.
+
+Web builds come from the Fontsource project (https://fontsource.org) and the allo-font npm package.

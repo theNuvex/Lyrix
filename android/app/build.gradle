@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-only
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+// The version lives in core/version.py, next to the code it describes.
+def appVersion = (file('../../core/version.py').text =~ /__version__\s*=\s*"([^"]+)"/)[0][1]
+def versionParts = appVersion.tokenize('.')*.toInteger()
+
+// Release signing comes from the environment (see the workflow and the README). Without it the build falls back to the
+// local debug key, which is fine for trying things out but not for publishing.
+def keystorePath = System.getenv('LYRIX_KEYSTORE')
+
+android {
+    namespace 'com.lyrix'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.lyrix.app"
+        minSdk 24
+        targetSdk 34
+        versionCode versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+        versionName appVersion
+
+        ndk {
+            // Python 3.12 on Android is 64-bit only, arm64-v8a covers practically every phone since 2017
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('LYRIX_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('LYRIX_KEY_ALIAS') ?: 'lyrix'
+                keyPassword System.getenv('LYRIX_KEY_PASSWORD') ?: System.getenv('LYRIX_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keystorePath ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        pip {
+            install "-r", "requirements.txt"
+        }
+    }
+    sourceSets {
+        getByName("main") {
+            srcDir("../../core")        // server, translator, media_push and the page are shared with the Windows build
+        }
+    }
+}
